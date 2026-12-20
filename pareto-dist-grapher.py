@@ -4,18 +4,18 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as colors
 import matplotlib.axes as axes
 import matplotlib.patheffects as pe
+import math
 from scipy.optimize import curve_fit
 import sys
 import random
-names = list(colors.CSS4_COLORS)
-names.remove("snow")
-names.remove("white")
-names.remove("whitesmoke")
+names = []
+for i in range(len(sys.argv)-1):
+    names.append(colors.hsv_to_rgb((i/(len(sys.argv)-1), 1, 1)))
 fig = plt.figure(figsize=(10, 6))
 lower_boundaries = []
 frequencies = []
 cumulative_frequency = []
-cf0 = 0
+maxlen = 0
 llb = 0
 for i in range(len(sys.argv)-1):
     argument = sys.argv[i+1]
@@ -31,7 +31,7 @@ for i in range(len(sys.argv)-1):
     file.close()
     cumulative_frequency[-1] = np.cumsum(frequencies[-1][::-1])[::-1]
     cumulative_frequency[-1] = [(100*k/cumulative_frequency[-1][0]) for k in cumulative_frequency[-1]]
-    if cumulative_frequency[-1][0] > cf0: cf0 = cumulative_frequency[i][0]
+    if len(cumulative_frequency[-1]) > maxlen: maxlen = len(cumulative_frequency[-1])
     if lower_boundaries[-1][-1] > llb: llb = lower_boundaries[i][-1]
 for i in range(len(lower_boundaries)):
     aa=len(lower_boundaries[i])
@@ -52,7 +52,7 @@ for i in range(len(lower_boundaries)):
 
 
 
-    g = random.choice(names)
+    g = names[i]
     plt.plot(
         lower_boundaries[i],
         cumulative_frequency[i],
@@ -69,7 +69,7 @@ for i in range(len(lower_boundaries)):
         y_fit, 
         color=g, 
         linewidth=2,
-        label=f"Pareto fit ({sys.argv[i+1]})",
+        label=f"Pareto fit ({sys.argv[i+1]}: {slope:.2f})",
         path_effects=[
             pe.Stroke(linewidth=5,foreground="red"),
             pe.Normal(),
@@ -78,18 +78,18 @@ for i in range(len(lower_boundaries)):
 # Logarithmic Y-axis X-axis
 plt.xscale('log')
 plt.yscale('log')
-plt.ylim(0,100)
+plt.ylim(100/maxlen,100)
 plt.xlim(0,llb+1000)
 
 plt.xlabel('score')
-plt.ylabel('num games')
+plt.ylabel("% of games")
 
 plt.grid(True, which='both', linestyle='--', alpha=0.5)
 
 plt.tight_layout()
 
 plt.savefig(
-    'descending_log_cumulative_frequency.png',
+    'graph.png',
     dpi=300
 )
 print(f"Fitted alpha: {slope:.2f}\nintercept: {intercept:2f}")
