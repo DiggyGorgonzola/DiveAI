@@ -212,7 +212,7 @@ static inline void removeNewSeeds(Diggy *diggy) {
     for (int s = 0; s < len;s++) {
         uint32_t seed = seeds[s];
         bool flag = false;
-        for (int x = 0; x < 16; x++) if (bird[x] && seed) if (canMerge(bird[x],seed)) {
+        for (int x = 0; x < 16; x++) if (bird[x] && seed) if (bird[x] % seed == 0) {
             flag = true;
             break;
         };
@@ -234,19 +234,18 @@ static inline void removeNewSeeds(Diggy *diggy) {
 // =========================
 
 uint32_t extractPrimesFrom(Diggy *diggy, uint32_t n, int i) {
-    uint32_t seed = diggy->seeds[i];
     if (i >= diggy->seedslength) return n;
+        uint32_t seed = diggy->seeds[i];
     uint32_t min = extractPrimesFrom(diggy, n, i+1);
     while (n % seed == 0) {
         n /= seed;
-        uint32_t comparandum = extractprimesFrom(diggy, n, i+1);
+        uint32_t comparandum = extractPrimesFrom(diggy, n, i+1);
         if (comparandum < min) min = comparandum;
     }
     return min;
 }
-void extractNewPrimes(Diggy *diggy, uint32_t n) {
-    n = extractPrimesFrom(diggy, n,0);
-    if (n > 1) addSeed(diggy, n);
+int extractNewPrimes(Diggy *diggy, uint32_t n) {
+    return extractPrimesFrom(diggy, n,0);
 }
 /*
 GameManager.prototype.extractPrimesFrom = function(n, i) {
@@ -284,6 +283,8 @@ const int starts[4] = {0, 3, 12, 0};
 const int steps[4] = {4, -1, -4, 1};
 const int lineOffsets[4] = {1, 4, 1, 4};
 static inline void move(Diggy *d, int dir) {
+    uint32_t *newseeds[10];
+    int k = 0;
     if (dir == -1) return;
     uint32_t *board = d->board;
     const int step = steps[dir];
@@ -307,7 +308,8 @@ static inline void move(Diggy *d, int dir) {
                 if (v && canMerge(prev, v)) {
                     uint32_t merged = prev + v;
                     d->score += prev < v ? prev : v;
-                    extractNewPrimes(d, merged);
+                    uint32_t ns = extractNewPrimes(d, merged);
+                    if (ns > 1) newseeds[k++] = ns;
                     a[out++] = merged;
                     prev = 0;
                     continue;
@@ -334,9 +336,12 @@ static inline void move(Diggy *d, int dir) {
 
             if (v)occupied |= 1u << (cell - board);
         }
+        for (int i = 0; i < k; i++) {
+            addSeed(d, newseeds[i]);
+        }
     }
     d->occupied = occupied;
-    removeNewSeeds(d);
+    if (d->boardstatechanged) removeNewSeeds(d);
 }
 
 
@@ -585,7 +590,7 @@ DIGGER run(int sd, uint64_t seed) {
         int direction = getBestMove(&digger, sd, true,&digger.rng);
         digger.moves++;
         int tiles[2];
-        if (addNewTile(&digger.dig, tiles, &digger.rng)) appendReplay(&digger, &len, direction, tiles[0], tiles[1]);
+        if (digger.dig.boardstatechanged && addNewTile(&digger.dig, tiles, &digger.rng)) appendReplay(&digger, &len, direction, tiles[0], tiles[1]);
     }
     return digger;
 }
