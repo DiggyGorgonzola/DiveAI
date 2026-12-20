@@ -233,24 +233,41 @@ static inline void removeNewSeeds(Diggy *diggy) {
 //
 // =========================
 
-
-static inline void extractNewPrimes(Diggy *diggy, uint32_t n) {
-    const uint32_t *seeds = diggy->seeds;
-    int len = diggy->seedslength;
-    for (int i = 0; i < len; i++) {
-        uint32_t p = seeds[i];
-
-        if (p > n) break;
-
-        while (n % p == 0) n /= p;
-
-        if (n == 1) break;
+uint32_t extractPrimesFrom(Diggy *diggy, uint32_t n, int i) {
+    uint32_t seed = diggy->seeds[i];
+    if (i >= diggy->seedslength) return n;
+    uint32_t min = extractPrimesFrom(diggy, n, i+1);
+    while (n % seed == 0) {
+        n /= seed;
+        uint32_t comparandum = extractprimesFrom(diggy, n, i+1);
+        if (comparandum < min) min = comparandum;
     }
-
+    return min;
+}
+void extractNewPrimes(Diggy *diggy, uint32_t n) {
+    n = extractPrimesFrom(diggy, n,0);
     if (n > 1) addSeed(diggy, n);
 }
+/*
+GameManager.prototype.extractPrimesFrom = function(n, i) {
+  if (i >= this.tileTypes.length) return n;
+  var min = this.extractPrimesFrom(n, i+1);
+  while (n % this.tileTypes[i] == 0) {
+    n /= this.tileTypes[i];
+    var comparandum = this.extractPrimesFrom(n, i+1);
+    if (comparandum < min)
+      min = comparandum;
+  }
+  return min;
+}
 
-
+GameManager.prototype.extractNewPrimes = function (n) {
+  n = this.extractPrimesFrom(n, 0);
+  if (n > 1)
+    return [n];
+  return [];
+};
+*/
 
 
 
@@ -426,7 +443,7 @@ double evaluate(Diggy *diggy) {
             +7*(empy>0?numMerges(diggy)/(double)(16-empy):0)
             +.05*seed_penalty[seedslen]
             +.05*(seedslen>1?seeds[seedslen-1]/(double)seeds[seedslen-2]:0)
-            //-.3*isolation(diggy) 
+            -.6*isolation(diggy) 
     ;
 }
 
