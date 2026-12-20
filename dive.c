@@ -283,7 +283,7 @@ const int starts[4] = {0, 3, 12, 0};
 const int steps[4] = {4, -1, -4, 1};
 const int lineOffsets[4] = {1, 4, 1, 4};
 static inline void move(Diggy *d, int dir) {
-    uint32_t *newseeds[10];
+    uint32_t newseeds[10];
     int k = 0;
     if (dir == -1) return;
     uint32_t *board = d->board;
@@ -446,7 +446,7 @@ double evaluate(Diggy *diggy) {
     return  1*empy
             +25*log2(diggy->score+1.0)
             +7*(empy>0?numMerges(diggy)/(double)(16-empy):0)
-            +.05*seed_penalty[seedslen]
+            +.1*seed_penalty[seedslen]
             +.05*(seedslen>1?seeds[seedslen-1]/(double)seeds[seedslen-2]:0)
             -.6*isolation(diggy) 
     ;
@@ -600,6 +600,7 @@ DIGGER run(int sd, uint64_t seed) {
 
 
 
+struct timespec start_time;
 
 
 
@@ -618,7 +619,7 @@ DIGGER run(int sd, uint64_t seed) {
 //
 // =========================
 
-static int next_game = 0;
+static uint64_t next_game = 0;
 int main(int argc, char *argv[]) {
     // setup for writing to a file when ctrl c is pressed
     signal(SIGINT, handleSignal);
@@ -637,7 +638,7 @@ int main(int argc, char *argv[]) {
     int watch = 0;
     int watchcount = 0;
 
-    int games = 0;
+    unsigned long long  games = 0;
 
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -670,8 +671,18 @@ int main(int argc, char *argv[]) {
         }
         else
         {
-            games = atoi(argv[i]);
-            printf("Running %d games\n", games);
+            errno = 0;
+            char *end;
+
+            unsigned long long parsed = strtoull(argv[i], &end, 10);
+
+            if (errno == ERANGE || end == argv[i] || *end != '\0') {
+                fprintf(stderr, "Invalid game count: %s\n", argv[i]);
+                return 1;
+            }
+
+            games = (uint64_t)parsed;
+            printf("Running %llu games\n", games);
         }
     }
 
@@ -691,8 +702,7 @@ int main(int argc, char *argv[]) {
 
     uint64_t bestscore = 0;
     double avgscore = 1;
-    int numgamesdone = 0;
-    uint64_t *scores = malloc(games * sizeof(uint64_t));
+    uint64_t numgamesdone = 0;
 
 
 
@@ -702,7 +712,8 @@ int main(int argc, char *argv[]) {
     numgamesdone = 0;
 
     double start = omp_get_wtime();
-
+    clock_gettime(CLOCK_MONOTONIC, &start_time);
+    struct timespec awa_uwu_time;
     #pragma omp parallel reduction(+:avgscore)
     {
         while (1) {
@@ -711,10 +722,9 @@ int main(int argc, char *argv[]) {
             #pragma omp atomic read
             stop = stop_requested;
 
-            if (stop)
-                break;
+            if (stop) break;
 
-            int i;
+            uint64_t i;
 
             #pragma omp atomic capture
             {
@@ -722,19 +732,15 @@ int main(int argc, char *argv[]) {
                 next_game++;
             }
 
-            if (i >= games)
-                break;
+            if (i >= games) break;
 
-            uint64_t gameSeed =
-                splitmix64(baseSeed * (uint64_t)i + baseSeed);
+            uint64_t gameSeed = splitmix64(baseSeed * (uint64_t)i + baseSeed);
 
             DIGGER d = run(3, gameSeed);
 
             // Don't count games interrupted halfway through.
-            if (stop_requested)
-                break;
+            if (stop_requested) break;
 
-            scores[i] = d.dig.score;
             avgscore += log((double)d.dig.score);
 
             #pragma omp critical
@@ -742,13 +748,14 @@ int main(int argc, char *argv[]) {
                 numgamesdone++;
                 if (d.dig.score > watch) watchcount++;
                 if (d.dig.score > bestscore) {
+                    clock_gettime(CLOCK_MONOTONIC, &awa_uwu_time);
                     bestscore = d.dig.score;
-                    printf("\x1b[1A\r\033[K\n\033[K\nGame %d: %llu\n%s\n\n\n",numgamesdone,(unsigned long long)d.dig.score,d.replay);
+                    printf("\x1b[1A\r\033[K\n\033[K\nGame %llu: %llu\nAfter: %fs\n%s\n\n\n",numgamesdone,(unsigned long long)d.dig.score,((awa_uwu_time.tv_sec-start_time.tv_sec) * 1000LL + (awa_uwu_time.tv_nsec-start_time.tv_nsec)/ 1000000LL)/1000.0,d.replay);
                 } 
                 uint64_t bucket = d.dig.score / 1000;
-
                 if (bucket < SCORE_BUCKETS) histogram[bucket+1]++;
-                printf("\x1b[1A\r\033[KGames done: %d/%d     %llu\n\033[KScores above %d: %d",numgamesdone,games,(unsigned long long)d.dig.score, watch, watchcount);
+
+                printf("\x1b[1A\r\033[KGames done: %llu/%llu     %llu\n\033[KScores above %d: %d",numgamesdone,games,(unsigned long long)d.dig.score, watch, watchcount);
             }
         }
     }
